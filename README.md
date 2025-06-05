@@ -14,7 +14,7 @@ Para correr el laboratorio tenemos un archivo makefile, y puede usarse de la sig
 
 &ensp;&ensp;&ensp;&ensp;Usando RandomHeuristic: `make neR`
 
-Todos esos comandos primero compilan el programa y luego lo ejecutan de la forma especificada, **y creando un archivo `result.md` el cual contiene el resultado para poder verlo completamente**
+Dichos comandos primero compilan el programa y luego lo ejecutan de la forma especificada, **y crean un archivo `result.md` el cual contiene el resultado para poder verlo completamente**, en caso de usar solo `make`, el resultado que se espera ver dentro de `result.md` son solo las feeds en el mismo formato que el lab2, y si se usa `make neQ` o `make neR` el resultado que se espera ver dentro de `result.md` es ademas de las feeds, las entidades nombradas con el formato "nombre: conteo_total".
 
 ## Decisiones de diseño
 
