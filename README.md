@@ -1,23 +1,24 @@
-**Instrucciones para compilar y ejecutar**
+# Lab 3 - Paradigmas de la Programacion
+## Configuración del entorno y ejecución
+Instrucciones para el usuario sobre cómo correr las dos partes del laboratorio con spark. Explicación del resultado que se espera luego de ejecutar cada parte.
 
-(desde el directorio que contiene lib/, src/ y config/, es decir, desde paradigmas25-g37-lab2/)
+## Decisiones de diseño
+Opcional. Cualquier cosa que quieran aclarar sobre la implementación del laboratorio
 
-**PARA COMPILAR:**
-```
-javac -cp lib/json-20240303.jar -sourcepath src src/FeedReaderMain.java
-```
 
-**PARA EJECUTAR:**
-```
-java -cp lib/json-20240303.jar:src FeedReaderMain [-neQ o -neR]
-```
+## Conceptos importantes
+1. **Describa el flujo de la aplicación**
+¿Qué pasos sigue la aplicación desde la lectura del archivo feeds.json hasta la obtención de las entidades nombradas? ¿Cómo se reparten las tareas entre los distintos componentes del programa?
 
-Donde:
+2. **¿Por qué se decide usar Apache Spark para este proyecto?**
+¿Qué necesidad concreta del problema resuelve?
 
-Sin argumento: No computa entidades nombradas
+3. **Liste las principales ventajas y desventajas que encontró al utilizar Spark.**
 
-Usando argumento "-neQ": Computa entidades nombradas, usando "quick heuristic"
+4. **¿Cómo se aplica el concepto de inversión de control en este laboratorio?**
+Explique cómo y dónde se delega el control del flujo de ejecución. ¿Qué componentes deja de controlar el desarrollador directamente?
 
-Usando argumento "-neR": Computa entidades nombradas, usando "random heuristic"
+5. **¿Considera que Spark requiere que el codigo original tenga una integración tight vs loose coupling?**
 
-**NOTAR QUE LA SALIDA DEL PROGRAMA ESTA EN FORMATO MARKDOWN**, por lo que agregando al final "> result.md" y abriendo ese archivo con algun lector que soporte Markdown se puede tener una mejor vista del resultado, ademas de que la salida por terminal puede ser muy larga y no verse completamente desde la terminal.
+6. **¿El uso de Spark afectó la estructura de su código original?**
+¿Tuvieron que modificar significativamente clases, métodos o lógica de ejecución del laboratorio 2?

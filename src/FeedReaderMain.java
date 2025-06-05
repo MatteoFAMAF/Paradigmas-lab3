@@ -1,4 +1,5 @@
 import parser.*;
+import scala.Tuple2;
 import subscription.*;
 import feed.Feed;
 import feed.Article;
@@ -7,10 +8,21 @@ import namedEntity.heuristic.*;
 import namedEntity.*;
 
 import java.net.URI;
+import java.security.KeyStore.Entry;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+
+import org.apache.spark.api.java.JavaPairRDD;
+import org.apache.spark.api.java.JavaRDD;
+import org.apache.spark.api.java.JavaSparkContext;
+import org.apache.spark.sql.Row;
+import org.apache.spark.sql.SparkSession;
+import org.apache.spark.storage.StorageLevel;
+import org.apache.spark.api.java.StorageLevels;
 
 
 public class FeedReaderMain {
@@ -192,6 +204,17 @@ public class FeedReaderMain {
 			subsParser.parse("config/subscriptions.json", "config/subscriptions.json");
 			Subscription subscriptions = subsParser.getSubscriptions();
 
+			SparkSession spark = SparkSession
+					.builder()
+					.appName("FeedReader")
+					.master("local[*]")
+					.getOrCreate();
+
+			JavaSparkContext sc = new JavaSparkContext(spark.sparkContext());
+
+			// RDD donde voy a unir todas las feeds parseadas
+			JavaRDD<Feed> allParsedFeeds = sc.emptyRDD();
+
 			// por cada sub individual (de una misma pagina)
 			for (int i = 0; i < subscriptions.getSubscriptionsList().size(); i++) {
 
@@ -200,48 +223,61 @@ public class FeedReaderMain {
 				// si es de tipo rss
 				if (actualSS.getUrlType().equalsIgnoreCase("rss")) {
 
-					// para obtener el nombre de la pagina
-					String hostName = "";						// inicializada con algo porque sino me da error 
-					
-					// obtengo la feed de cada seccion de la pagina a la que se esta suscrito
+					List<String> urlsToDwnldAndParse = new ArrayList<String>();
+
+
 					for (int j = 0; j < actualSS.getUlrParamsSize(); j++) {
 
-						// Nota: pongo esto adentro del for porque la url sin ponerle el parametro tira excepcion ( new URI(actualSS.getUrl()) la tira por el "%s")
-						try {
-							URI url = new URI(actualSS.getFeedToRequest(j));
-							// obtengo el nombre de la pagina
-							hostName = url.getHost();
-						} catch (Exception e) {
-							e.printStackTrace();
-						}
+						urlsToDwnldAndParse.add(actualSS.getFeedToRequest(j));	// OBTENGO LISTA DE URLS PARA PARALELIZAR
+
+					}
+
+					// paralelizo la lista de urls, obteniendo un RDD
+					JavaRDD<String> urlRDD = sc.parallelize(urlsToDwnldAndParse);
+
+					// hago las requests y parseos (en paralelo)
+					JavaRDD<Feed> parsedFeeds = urlRDD.map(url -> {
 
 						// Hago la request para la feed de la seccion de la pagina
 						httpRequester requester = new httpRequester();
-						String responseXML = requester.getFeedRss(actualSS.getFeedToRequest(j));
+						String responseXML = requester.getFeedRss(url);
 
 
 						// Parseo el string XML devuelto
 						RssParser rssParser = new RssParser();
-						rssParser.parse(responseXML, hostName + "/" + actualSS.getUlrParams(j));	// le paso el siteName con el cual crear el Feed dentro de RssParser, con formato "<pagina>/<seccion>"
+						rssParser.parse(responseXML, url);	// le paso el siteName con el cual crear el Feed dentro de RssParser
 
 						// obtengo el objeto Feed para usar aca a partir del getter de RssParser
 						Feed feed = rssParser.getFeedRSS();
 
-						// imprimo en pantalla un "divisor de feeds", para facilitar la lectura
-						System.out.println(" ");
-						System.out.println("**Feed:**");
-						System.out.println("**" + feed.getSiteName() + "**");
-						System.out.println(" ");
+						return feed;
+					});
 
-						// pretty printeo la feed
-						feed.prettyPrint();
-					}
-					
+					// uno todo los RDD de feeds parseadas en un RDD (para seguir trabajando con RDDs y no hacer acciones innecesarias)
+					allParsedFeeds = allParsedFeeds.union(parsedFeeds);
+			
 				} else if (actualSS.getUrlType().equalsIgnoreCase("reddit")) {
 					// punto estrella sin implementar
 				}
 			}
 
+			// Accion collect de TODAS las feeds parseadas, para imprimirlas
+			List<Feed> feedsToPrint = allParsedFeeds.collect();
+			for (Feed feed : feedsToPrint){
+				// imprimo en pantalla un "divisor de feeds", para facilitar la lectura
+				System.out.println(" ");
+				System.out.println("**Feed:**");
+				System.out.println("**" + feed.getSiteName() + "**");
+				System.out.println(" ");
+
+				// pretty printeo la feed
+				feed.prettyPrint();
+			}
+
+			// Cierro el JavaSparkContext
+			sc.close();
+			// Cierro el sparkSession
+			spark.stop();
 		} else if (args.length == 1 && (args[0].equalsIgnoreCase("-neQ") || args[0].equalsIgnoreCase("-neR"))){
 			
 			/*
@@ -259,6 +295,17 @@ public class FeedReaderMain {
 			subsParser.parse("config/subscriptions.json", "config/subscriptions.json");
 			Subscription subscriptions = subsParser.getSubscriptions();
 
+			SparkSession spark = SparkSession
+					.builder()
+					.appName("FeedReader")
+					.master("local[*]")
+					.getOrCreate();
+
+			JavaSparkContext sc = new JavaSparkContext(spark.sparkContext());
+
+			// RDD donde voy a unir todas las feeds parseadas
+			JavaRDD<Feed> allParsedFeeds = sc.emptyRDD();
+
 			// por cada sub individual (de una misma pagina)
 			for (int i = 0; i < subscriptions.getSubscriptionsList().size(); i++) {
 
@@ -267,76 +314,113 @@ public class FeedReaderMain {
 				// si es de tipo rss
 				if (actualSS.getUrlType().equalsIgnoreCase("rss")) {
 
-					// para obtener el nombre de la pagina
-					String hostName = "";						// inicializada con algo porque sino me da error 
-					
-					// obtengo la feed de cada seccion de la pagina a la que se esta suscrito
+					List<String> urlsToDwnldAndParse = new ArrayList<String>();
+
+
 					for (int j = 0; j < actualSS.getUlrParamsSize(); j++) {
 
-						// Nota: pongo esto adentro del for porque la url sin ponerle el parametro tira excepcion ( new URI(actualSS.getUrl()) la tira por el "%s")
-						try {
-							URI url = new URI(actualSS.getFeedToRequest(j));
-							// obtengo el nombre de la pagina
-							hostName = url.getHost();
-						} catch (Exception e) {
-							e.printStackTrace();
-						}
+						urlsToDwnldAndParse.add(actualSS.getFeedToRequest(j));	// OBTENGO LISTA DE URLS PARA PARALELIZAR
+
+					}
+
+					// paralelizo la lista de urls, obteniendo un RDD
+					JavaRDD<String> urlRDD = sc.parallelize(urlsToDwnldAndParse);
+
+					// hago las requests y parseos (en paralelo)
+					JavaRDD<Feed> parsedFeeds = urlRDD.map(url -> {
 
 						// Hago la request para la feed de la seccion de la pagina
 						httpRequester requester = new httpRequester();
-						String responseXML = requester.getFeedRss(actualSS.getFeedToRequest(j));
+						String responseXML = requester.getFeedRss(url);
 
 
 						// Parseo el string XML devuelto
 						RssParser rssParser = new RssParser();
-						rssParser.parse(responseXML, hostName + "/" + actualSS.getUlrParams(j));	// le paso el siteName con el cual crear el Feed dentro de RssParser, con formato "<pagina>/<seccion>"
+						rssParser.parse(responseXML, url);	// le paso el siteName con el cual crear el Feed dentro de RssParser
 
 						// obtengo el objeto Feed para usar aca a partir del getter de RssParser
 						Feed feed = rssParser.getFeedRSS();
 
-						// imprimo en pantalla un "divisor de feeds", para facilitar la lectura
-						System.out.println(" ");
-						System.out.println("**Feed:**");
-						System.out.println("**" + feed.getSiteName() + "**");
-						System.out.println(" ");
+						return feed;
+					});
 
-						// pretty printeo la feed
-						feed.prettyPrint();
-
-
-						// parte heuristiquil
-						for (int n = 0; n < feed.getNumberOfArticles(); n++) {
+					// uno todo los RDD de feeds parseadas en un RDD (para seguir trabajando con RDDs y no hacer acciones innecesarias)
+					allParsedFeeds = allParsedFeeds.union(parsedFeeds);
 			
-							// uso QuickHeuristic o RandomHeuristic segun el argumento pasado al ejecutar el programa
-							if (args[0].equalsIgnoreCase("-neQ")) {
-								
-								QuickHeuristic quickH = new QuickHeuristic();
-								feed.getArticle(n).computeNamedEntities(quickH);
-
-							} else {
-
-								RandomHeuristic randomH = new RandomHeuristic();
-								feed.getArticle(n).computeNamedEntities(randomH);
-
-							}
-							
-							// Obtengo las NE's en general (acumulando sus frecuencias en cada articulo)
-							getOverallNEs(feed.getArticle(n));
-						}
-					}
-					
 				} else if (actualSS.getUrlType().equalsIgnoreCase("reddit")) {
 					// punto estrella sin implementar
 				}
 			}
 
-			// "prettyprinteo" las NE's
-			if (entitiesMap.isEmpty()) {
-				System.out.println("\n**No named entities found**");
-			} else {
-				prettyPrintNEsByCategory();
+			// Accion collect de TODAS las feeds parseadas, para imprimirlas antes de empezar con las NEs
+			List<Feed> feedsToPrint = allParsedFeeds.collect();
+			for (Feed feed : feedsToPrint){
+				// imprimo en pantalla un "divisor de feeds", para facilitar la lectura
+				System.out.println(" ");
+				System.out.println("**Feed:**");
+				System.out.println("**" + feed.getSiteName() + "**");
+				System.out.println(" ");
+
+				// pretty printeo la feed
+				feed.prettyPrint();
 			}
-			
+
+			// "aplano" las listas de articulos de todos los feeds parseados, para tener un solo RDD con todos los articulos
+			JavaRDD<Article> allArticlesRDD = allParsedFeeds.flatMap(feed -> {
+				List<Article> arts = feed.getArticleList();
+				if (arts != null){
+					return arts.iterator();
+				} else {
+					return Collections.<Article>emptyList().iterator();
+				}
+			});
+
+			// Obtengo la heuristica a usar segun el parametro pasado al programa
+			Heuristic heuristic;
+			if (args[0].equalsIgnoreCase("-neQ")) {
+						
+				heuristic = new QuickHeuristic();
+
+			} else {
+
+				heuristic = new RandomHeuristic();
+
+			}
+
+
+			// Obtengo un RDD con todas las EntityList de todos los articulos
+			JavaRDD<List<NamedEntity>> allEntitiesListsRDD = allArticlesRDD.map(art -> {
+				art.computeNamedEntities(heuristic);
+
+				return art.getNamedEntities();
+			});
+
+			// "aplano" todas las NEs de todos los articulos en un solo RDD con un par (entidad, conteoTotal)
+			//	obteniendo el conteo total con el "reduceByKey"
+			JavaPairRDD<String, Integer> allNEsCountRDD = allEntitiesListsRDD.flatMapToPair(neList -> {
+				List<Tuple2<String, Integer>> namedEntities = new ArrayList<Tuple2<String, Integer>>();
+				for (NamedEntity ne : neList){
+					namedEntities.add(new Tuple2<String, Integer>(ne.getName(), ne.getFrequency()));
+				}
+				return namedEntities.iterator();
+			})
+			.reduceByKey((frec1, frec2) -> {
+				return frec1 + frec2;
+			});
+
+			// Accion de coleccion para obtener todos los pares en una lista y poder imprimirlos de forma ordenada
+			List<Tuple2<String, Integer>> allNEsCount = allNEsCountRDD.collect();
+
+			// imprimo entidades nombradas como se especifica en el enunciado
+			for (Tuple2<String, Integer> ne : allNEsCount){
+				System.out.println(ne._1 + ": " + ne._2);
+			}
+
+			// Cierro el JavaSparkContext
+			sc.close();
+			// Cierro el sparkSession
+			spark.stop();
+
 		}else {
 			printHelp();
 		}

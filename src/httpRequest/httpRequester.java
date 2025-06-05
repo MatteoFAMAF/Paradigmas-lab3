@@ -36,8 +36,7 @@ public class httpRequester {
 			e.printStackTrace();
 		}
 
-		String feedRssXml = null;
-		return feedRssXml;
+		return null;
 	}
 
 	public String getFeedReedit(String urlFeed) {

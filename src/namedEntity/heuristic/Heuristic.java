@@ -1,10 +1,11 @@
 package namedEntity.heuristic;
 
+import java.io.Serializable;
 import java.util.Map;
 import java.util.List;
 import static java.util.Map.entry;
 
-public abstract class Heuristic {
+public abstract class Heuristic implements Serializable {
 
 	private static Map<String, String> categoryMap = Map.ofEntries(
 			entry("Microsft", "Organization"), 
